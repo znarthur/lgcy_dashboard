@@ -1,0 +1,37 @@
+version: '3'
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lgcy_dashboard}
+      POSTGRES_USER: ${POSTGRES_USER:-lgcy_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9229:9229"
+    depends_on:
+      - db
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://lgcy_user:changeme@db:5432/lgcy_dashboard}
+      HOST: ${HOST:-0.0.0.0}
+      PORT: ${PORT:-8000}
+      BASE_URL: ${BASE_URL:-http://localhost:8000}
+      SESSION_SECRET: ${SESSION_SECRET:-replace-this-with-a-long-random-string}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-""}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-""}
+
+volumes:
+  postgres_data:

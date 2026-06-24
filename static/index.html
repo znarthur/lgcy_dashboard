@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LGCY Project Dashboard</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">9Mile</p>
+          <h1>LGCY Project Dashboard</h1>
+        </div>
+        <div class="topbar-actions">
+          <span id="currentUser" class="pill hidden"></span>
+          <button id="settingsButton" class="button button-secondary">Settings</button>
+          <a id="logoutLink" class="button button-secondary hidden" href="/logout">Logout</a>
+          <button id="newProjectButton" class="button button-secondary">New Project</button>
+          <button id="newTaskButton" class="button">New Task</button>
+        </div>
+      </header>
+
+      <nav class="navbar">
+        <a href="#calendar" data-route="calendar">Schedule</a>
+        <a href="#timeline" data-route="timeline">Timeline</a>
+        <a href="#kanban" data-route="kanban">Kanban</a>
+        <a href="#projects" data-route="projects">Projects</a>
+      </nav>
+
+      <main>
+        <section id="calendarPage" class="page"></section>
+        <section id="timelinePage" class="page hidden"></section>
+        <section id="kanbanPage" class="page hidden"></section>
+        <section id="projectsPage" class="page hidden"></section>
+      </main>
+    </div>
+
+    <dialog id="settingsDialog" class="modal">
+      <form id="settingsForm" class="modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Workspace</p>
+            <h2>Dashboard Settings</h2>
+          </div>
+          <button type="button" class="icon-button" data-close-dialog="settingsDialog">×</button>
+        </div>
+
+        <section>
+          <div class="section-heading">
+            <h3>iCal Feeds</h3>
+            <button type="button" id="addIcalFeedButton" class="button button-secondary small">Add Feed</button>
+          </div>
+          <div id="icalFeedsList" class="stack-list"></div>
+          <p id="settingsFeedStatus" class="field-note muted"></p>
+        </section>
+
+        <section>
+          <div class="section-heading">
+            <h3>Kanban Columns</h3>
+            <button type="button" id="addKanbanColumnButton" class="button button-secondary small">Add Column</button>
+          </div>
+          <div id="kanbanColumnsList" class="stack-list"></div>
+          <p class="field-note muted">
+            Removing a populated column is allowed. Existing tasks in that status will move into an Uncategorized lane until you reassign them.
+          </p>
+        </section>
+
+        <div class="modal-footer">
+          <button type="submit" class="button">Save Settings</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="taskDialog" class="modal">
+      <form id="taskForm" class="modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Task</p>
+            <h2 id="taskDialogTitle">New Task</h2>
+          </div>
+          <button type="button" class="icon-button" data-close-dialog="taskDialog">×</button>
+        </div>
+
+        <input type="hidden" name="id" />
+
+        <label>
+          <span>Title</span>
+          <input name="title" required />
+        </label>
+
+        <label>
+          <span>Project</span>
+          <select name="project_id" required></select>
+        </label>
+
+        <div class="grid two">
+          <label>
+            <span>Status</span>
+            <select name="status"></select>
+          </label>
+          <label>
+            <span>Parent Task</span>
+            <select name="parent_task_id"></select>
+          </label>
+        </div>
+
+        <div class="grid two">
+          <label>
+            <span>Task Type</span>
+            <select name="task_type_id"></select>
+          </label>
+          <label>
+            <span>Type Color</span>
+            <input type="color" name="task_type_color" value="#29543c" />
+          </label>
+        </div>
+
+        <label>
+          <span>New Task Type</span>
+          <input name="task_type_name" placeholder="Example: Design Review" />
+        </label>
+
+        <div class="grid two">
+          <label>
+            <span>Scheduled Start</span>
+            <input type="datetime-local" name="scheduled_start" />
+          </label>
+          <label>
+            <span>Scheduled End</span>
+            <input type="datetime-local" name="scheduled_end" />
+          </label>
+        </div>
+
+        <div class="grid two">
+          <label>
+            <span>Repeat</span>
+            <select name="recurrence_frequency">
+              <option value="">Does not repeat</option>
+              <option value="DAILY">Daily</option>
+              <option value="WEEKLY">Weekly</option>
+              <option value="MONTHLY">Monthly</option>
+            </select>
+          </label>
+          <label>
+            <span>Repeat Until</span>
+            <input type="datetime-local" name="recurrence_until" />
+          </label>
+        </div>
+
+        <label>
+          <span>Description</span>
+          <textarea name="description" rows="4"></textarea>
+        </label>
+
+        <label>
+          <span>Task Notes</span>
+          <textarea name="notes" rows="4"></textarea>
+        </label>
+
+        <label>
+          <span>Linked Tasks</span>
+          <select name="linked_task_ids" multiple class="multi-select"></select>
+        </label>
+
+        <section>
+          <div class="section-heading">
+            <h3>Comments</h3>
+            <button type="button" id="addCommentButton" class="button button-secondary small">Add Comment</button>
+          </div>
+          <div id="taskCommentsList" class="stack-list"></div>
+        </section>
+
+        <div class="modal-footer">
+          <button type="button" id="deleteTaskButton" class="button button-danger hidden">Delete</button>
+          <button type="submit" class="button">Save Task</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="taskActivityDialog" class="modal">
+      <form id="taskActivityForm" class="modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow" id="taskActivityProject">Task Activity</p>
+            <h2 id="taskActivityTitle">Task Details</h2>
+            <p id="taskActivityMeta" class="muted"></p>
+          </div>
+          <button type="button" class="icon-button" data-close-dialog="taskActivityDialog">×</button>
+        </div>
+
+        <input type="hidden" name="id" />
+
+        <section class="task-activity-summary">
+          <div id="taskActivityFields" class="task-activity-fields"></div>
+        </section>
+
+        <div class="grid two task-activity-editor-grid">
+          <label>
+            <span>Status</span>
+            <select name="status"></select>
+          </label>
+          <label>
+            <span>Task Notes</span>
+            <textarea name="notes" rows="5"></textarea>
+          </label>
+        </div>
+
+        <section>
+          <div class="section-heading">
+            <h3>Comments</h3>
+            <span class="field-note muted">Posts are stamped with your signed-in user and time.</span>
+          </div>
+          <div id="taskActivityComments" class="comment-thread"></div>
+        </section>
+
+        <section class="comment-compose-card">
+          <label>
+            <span>Add Comment</span>
+            <textarea id="activityCommentBody" rows="4" placeholder="Share an update, decision, or blocker."></textarea>
+          </label>
+          <div class="comment-compose-actions">
+            <label class="button button-secondary small file-picker-button">
+              <span>Attach Image</span>
+              <input id="activityCommentImage" type="file" accept="image/*" hidden />
+            </label>
+            <span id="activityCommentImageFilename" class="muted"></span>
+            <button type="button" id="clearActivityCommentImage" class="text-button hidden">Remove Image</button>
+            <button type="button" id="postActivityCommentButton" class="button">Post Comment</button>
+          </div>
+          <input id="activityCommentImageName" type="hidden" />
+          <input id="activityCommentImageData" type="hidden" />
+          <img id="activityCommentPreview" class="comment-image-preview hidden" alt="Selected comment attachment preview" />
+        </section>
+
+        <div class="modal-footer">
+          <button type="submit" class="button">Save Status &amp; Notes</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="projectDialog" class="modal">
+      <form id="projectForm" class="modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Project</p>
+            <h2 id="projectDialogTitle">New Project</h2>
+          </div>
+          <button type="button" class="icon-button" data-close-dialog="projectDialog">×</button>
+        </div>
+
+        <input type="hidden" name="id" />
+
+        <label>
+          <span>Name</span>
+          <input name="name" required />
+        </label>
+
+        <div class="grid two">
+          <label>
+            <span>Start Date</span>
+            <input type="date" name="start_date" />
+          </label>
+          <label>
+            <span>Due Date</span>
+            <input type="date" name="due_date" />
+          </label>
+        </div>
+
+        <label>
+          <span>Status</span>
+          <input name="status" placeholder="Active" />
+        </label>
+
+        <label>
+          <span>Project Description</span>
+          <textarea name="description" rows="4"></textarea>
+        </label>
+
+        <label>
+          <span>Notes</span>
+          <textarea name="notes" rows="4"></textarea>
+        </label>
+
+        <section>
+          <div class="section-heading">
+            <h3>Document Links</h3>
+            <button type="button" id="addDocumentButton" class="button button-secondary small">Add Link</button>
+          </div>
+          <div id="projectDocumentsList" class="stack-list"></div>
+        </section>
+
+        <div class="modal-footer">
+          <button type="button" id="deleteProjectButton" class="button button-danger hidden">Delete</button>
+          <button type="submit" class="button">Save Project</button>
+        </div>
+      </form>
+    </dialog>
+
+    <template id="commentTemplate">
+      <article class="inline-editor two-line comment-editor">
+        <input class="comment-author" placeholder="Author" value="Team" />
+        <textarea class="comment-body" rows="3" placeholder="Comment"></textarea>
+        <input type="hidden" class="comment-created-at" />
+        <input type="hidden" class="comment-liked-by" />
+        <input type="hidden" class="comment-image-name" />
+        <input type="hidden" class="comment-image-data" />
+        <div class="comment-editor-toolbar">
+          <span class="comment-editor-meta muted"></span>
+          <label class="text-button file-picker-inline">
+            <span>Attach Image</span>
+            <input type="file" class="comment-image-file" accept="image/*" hidden />
+          </label>
+          <button type="button" class="text-button hidden comment-image-clear">Remove Image</button>
+          <button type="button" class="text-button danger remove-entry">Remove</button>
+        </div>
+        <img class="comment-image-preview hidden" alt="Comment attachment preview" />
+      </article>
+    </template>
+
+    <template id="documentTemplate">
+      <article class="inline-editor two-line">
+        <input class="document-label" placeholder="Label" />
+        <input class="document-url" placeholder="https://example.com/doc" />
+        <button type="button" class="text-button danger remove-entry">Remove</button>
+      </article>
+    </template>
+
+    <template id="icalFeedTemplate">
+      <article class="inline-editor two-line ical-feed-editor">
+        <input class="ical-feed-url" placeholder="webcal://example.com/calendar.ics" />
+        <div class="muted ical-feed-help">One feed per row. Google, Apple, Outlook, and ICS links all work.</div>
+        <button type="button" class="text-button danger remove-entry">Remove</button>
+      </article>
+    </template>
+
+    <template id="kanbanColumnTemplate">
+      <article class="inline-editor kanban-column-editor">
+        <input type="hidden" class="kanban-column-original-name" />
+        <div class="kanban-column-main">
+          <input class="kanban-column-name" placeholder="Column name" />
+          <span class="kanban-column-count muted"></span>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" class="kanban-column-done" />
+          <span>Counts as complete</span>
+        </label>
+        <button type="button" class="text-button danger remove-entry">Remove</button>
+      </article>
+    </template>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
