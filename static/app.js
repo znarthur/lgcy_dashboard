@@ -23,6 +23,7 @@ const state = {
   editingTaskId: null,
   editingProjectId: null,
   activityTaskId: null,
+  kanbanDragTaskId: null,
 };
 
 const els = {
@@ -42,6 +43,9 @@ const els = {
   taskActivityMeta: document.querySelector("#taskActivityMeta"),
   taskActivityFields: document.querySelector("#taskActivityFields"),
   taskActivityComments: document.querySelector("#taskActivityComments"),
+  commentImageViewerDialog: document.querySelector("#commentImageViewerDialog"),
+  commentImageViewerImage: document.querySelector("#commentImageViewerImage"),
+  commentImageViewerCaption: document.querySelector("#commentImageViewerCaption"),
   activityCommentBody: document.querySelector("#activityCommentBody"),
   activityCommentImage: document.querySelector("#activityCommentImage"),
   activityCommentImageFilename: document.querySelector("#activityCommentImageFilename"),
@@ -230,6 +234,24 @@ function getTaskById(taskId) {
   return getAllTasks().find((task) => task.id === taskId) || null;
 }
 
+function findTaskRecord(taskId) {
+  for (const project of state.data.projects) {
+    const task = project.tasks.find((item) => item.id === taskId);
+    if (task) {
+      return { project, task };
+    }
+  }
+  return null;
+}
+
+function updateTaskStatusInState(taskId, status) {
+  const record = findTaskRecord(taskId);
+  if (!record) return null;
+  const previousStatus = record.task.status;
+  record.task.status = status;
+  return previousStatus;
+}
+
 function getDefaultCommentAuthor() {
   return state.user?.name || state.user?.email || "Team";
 }
@@ -340,7 +362,7 @@ function renderTaskActivityComment(comment) {
         </div>
       </div>
       ${comment.body ? `<p>${escapeHtml(comment.body)}</p>` : `<p class="muted">Image attachment</p>`}
-      ${comment.image_data ? `<img class="comment-thread-image" src="${escapeAttribute(comment.image_data)}" alt="${escapeAttribute(comment.image_name || "Comment attachment")}" />` : ""}
+      ${comment.image_data ? `<img class="comment-thread-image" src="${escapeAttribute(comment.image_data)}" alt="${escapeAttribute(comment.image_name || "Comment attachment")}" title="Double-click to expand" />` : ""}
     </article>
   `;
 }
@@ -354,6 +376,29 @@ function setCommentImagePreview(node, imageData, altText = "Comment attachment p
   }
   node.src = imageData;
   node.alt = altText;
+}
+
+function openCommentImageViewer(imageData, imageName = "Comment attachment") {
+  if (!imageData || !els.commentImageViewerDialog || !els.commentImageViewerImage) return;
+  els.commentImageViewerImage.src = imageData;
+  els.commentImageViewerImage.alt = imageName;
+  if (els.commentImageViewerCaption) {
+    els.commentImageViewerCaption.textContent = imageName;
+  }
+  els.commentImageViewerDialog.showModal();
+}
+
+function closeCommentImageViewer() {
+  if (els.commentImageViewerDialog?.open) {
+    els.commentImageViewerDialog.close();
+  }
+  if (els.commentImageViewerImage) {
+    els.commentImageViewerImage.removeAttribute("src");
+    els.commentImageViewerImage.removeAttribute("alt");
+  }
+  if (els.commentImageViewerCaption) {
+    els.commentImageViewerCaption.textContent = "";
+  }
 }
 
 function updateCommentEditorMeta(row, comment = {}) {
@@ -652,7 +697,7 @@ function renderCalendarEventCard(event) {
 
 function renderCalendarPage() {
   syncResponsiveCalendarView();
-  const tasks = getAllTasks().filter((task) => task.scheduled_start || task.scheduled_end);
+  const tasks = getAllTasks().filter((task) => (task.scheduled_start || task.scheduled_end) && task.visible_on_calendar !== false);
   const externalEvents = [...(state.data.calendar_events || [])].sort(compareScheduledItems);
   const today = new Date();
   const monthAnchor = addMonths(today, state.calendarMonthOffset);
@@ -990,16 +1035,27 @@ function renderTimelineDurationBar(occurrence, task, range) {
 }
 
 function renderKanbanColumn(status, tasks, uncategorized = false) {
+  const droppable = !uncategorized;
   return `
-    <article class="kanban-column ${uncategorized ? "kanban-column-uncategorized" : ""}">
+    <article class="kanban-column ${uncategorized ? "kanban-column-uncategorized" : ""}" ${droppable ? `data-kanban-status="${escapeAttribute(status)}"` : ""}>
       <h3>${escapeHtml(status)}</h3>
+      ${droppable ? `<p class="kanban-drop-hint">Drop cards here to move them into ${escapeHtml(status)}.</p>` : ""}
       <div class="kanban-stack">
         ${
           tasks.length
             ? tasks
                 .map(
                   (task) => `
-                    <button class="task-chip task-open" data-task-id="${task.id}" data-task-view="activity" ${getTaskTypeStyle(task)}>
+                    <button
+                      type="button"
+                      draggable="true"
+                      class="task-chip task-open"
+                      data-task-id="${task.id}"
+                      data-task-status="${escapeAttribute(task.status)}"
+                      data-task-view="activity"
+                      ${getTaskTypeStyle(task)}
+                    >
+                      <span class="kanban-card-grip" aria-hidden="true">⋮⋮</span>
                       <strong>${task.title}</strong>
                       <div class="muted">${renderTaskMeta(task)}</div>
                       <div class="muted">${formatScheduleRange(task.scheduled_start, task.scheduled_end)}</div>
@@ -1039,6 +1095,109 @@ function renderKanbanPage() {
       </div>
     </section>
   `;
+}
+
+function clearKanbanDropStates() {
+  document.querySelectorAll(".kanban-column-drag-over").forEach((column) => {
+    column.classList.remove("kanban-column-drag-over");
+  });
+}
+
+function setKanbanDropState(column, isOver) {
+  if (!column) return;
+  column.classList.toggle("kanban-column-drag-over", isOver);
+}
+
+function handleKanbanDragStart(event) {
+  const taskButton = event.target.closest?.(".task-chip[draggable='true']");
+  if (!taskButton || !event.dataTransfer) return;
+  const taskId = Number(taskButton.dataset.taskId);
+  if (!taskId) return;
+  state.kanbanDragTaskId = taskId;
+  taskButton.classList.add("kanban-card-dragging");
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", String(taskId));
+}
+
+function handleKanbanDragEnd(event) {
+  const taskButton = event.target.closest?.(".task-chip[draggable='true']");
+  if (taskButton) {
+    taskButton.classList.remove("kanban-card-dragging");
+  }
+  state.kanbanDragTaskId = null;
+  clearKanbanDropStates();
+}
+
+function handleKanbanDragOver(event) {
+  const column = event.target.closest?.(".kanban-column[data-kanban-status]");
+  if (!column) return;
+  event.preventDefault();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = "move";
+  }
+  setKanbanDropState(column, true);
+}
+
+function handleKanbanDragLeave(event) {
+  const column = event.target.closest?.(".kanban-column[data-kanban-status]");
+  if (!column) return;
+  if (!column.contains(event.relatedTarget)) {
+    setKanbanDropState(column, false);
+  }
+}
+
+async function moveTaskToStatus(taskId, status) {
+  const task = getTaskById(taskId);
+  if (!task) {
+    throw new Error("That task could not be found.");
+  }
+
+  const configuredStatuses = new Set(getKanbanColumns().map((column) => column.name));
+  if (!configuredStatuses.has(status)) {
+    throw new Error("Choose one of the configured Kanban statuses.");
+  }
+
+  if (task.status === status) {
+    return;
+  }
+
+  const previousStatus = updateTaskStatusInState(taskId, status);
+  renderKanbanPage();
+
+  try {
+    await api(`/api/tasks/${taskId}/activity`, {
+      method: "PUT",
+      body: JSON.stringify({
+        status,
+        notes: task.notes || "",
+      }),
+    });
+    await loadDashboard();
+    showToast(`Moved "${task.title}" to ${status}.`);
+  } catch (error) {
+    if (previousStatus !== null) {
+      updateTaskStatusInState(taskId, previousStatus);
+      renderKanbanPage();
+    }
+    throw error;
+  }
+}
+
+async function handleKanbanDrop(event) {
+  const column = event.target.closest?.(".kanban-column[data-kanban-status]");
+  if (!column) return;
+  event.preventDefault();
+  clearKanbanDropStates();
+
+  const status = column.dataset.kanbanStatus;
+  const taskId = Number(event.dataTransfer?.getData("text/plain") || state.kanbanDragTaskId);
+  if (!taskId || !status) return;
+
+  try {
+    await moveTaskToStatus(taskId, status);
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 function renderProjectsPage() {
@@ -1248,6 +1407,20 @@ function bindEvents() {
   }
   els.taskForm.elements.task_type_id.addEventListener("change", syncTaskTypeControls);
   els.taskForm.elements.task_type_name.addEventListener("input", syncTaskTypeControls);
+  // When the selected project changes, limit linked tasks to that project
+  if (els.taskForm && els.taskForm.elements.project_id) {
+    els.taskForm.elements.project_id.addEventListener("change", () => updateLinkedTaskOptions());
+  }
+  const deselectButton = document.querySelector("#deselectLinkedTasks");
+  if (deselectButton) {
+    deselectButton.addEventListener("click", () => {
+      const select = els.taskForm.elements.linked_task_ids;
+      if (!select) return;
+      for (const option of Array.from(select.options)) {
+        option.selected = false;
+      }
+    });
+  }
 
   document.querySelectorAll("[data-close-dialog]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1329,6 +1502,20 @@ function bindEvents() {
     }
   });
 
+  document.body.addEventListener("dragstart", handleKanbanDragStart);
+  document.body.addEventListener("dragend", handleKanbanDragEnd);
+  document.body.addEventListener("dragover", handleKanbanDragOver);
+  document.body.addEventListener("dragleave", handleKanbanDragLeave);
+  document.body.addEventListener("drop", handleKanbanDrop);
+
+  document.body.addEventListener("dblclick", (event) => {
+    const commentThreadImage = event.target.closest(".comment-thread-image");
+    if (commentThreadImage) {
+      event.preventDefault();
+      openCommentImageViewer(commentThreadImage.src, commentThreadImage.alt || "Comment attachment");
+    }
+  });
+
   document.body.addEventListener("change", async (event) => {
     const commentImageFile = event.target.closest(".comment-image-file");
     if (commentImageFile) {
@@ -1362,6 +1549,9 @@ function bindEvents() {
       state.activityTaskId = null;
       resetActivityCommentComposer();
     });
+  }
+  if (els.commentImageViewerDialog) {
+    els.commentImageViewerDialog.addEventListener("close", closeCommentImageViewer);
   }
 
   els.taskForm.addEventListener("submit", submitTaskForm);
@@ -1469,11 +1659,22 @@ function openTaskDialog(taskId = null) {
 
   populateMultiSelect(
     els.taskForm.elements.linked_task_ids,
-    tasks
-      .filter((item) => item.id !== taskId)
-      .map((item) => ({ value: item.id, label: `${item.title} · ${item.project.name}` })),
+    // Only show tasks from the same project in linked tasks
+    (() => {
+      const selectedProjectId = Number(els.taskForm.elements.project_id.value) || task?.project_id || null;
+      return tasks
+        .filter((item) => item.id !== taskId && (selectedProjectId ? Number(item.project.id) === Number(selectedProjectId) : true))
+        .map((item) => ({ value: item.id, label: `${item.title} · ${item.project.name}` }));
+    })(),
     task?.linked_task_ids || []
   );
+
+  // Set visibility checkbox (default to visible)
+  try {
+    els.taskForm.elements.visible_on_calendar.checked = task?.visible_on_calendar !== false;
+  } catch {
+    // ignore if element missing
+  }
 
   if (task?.comments?.length) {
     task.comments.forEach((comment) => appendCommentRow(comment));
@@ -1482,6 +1683,21 @@ function openTaskDialog(taskId = null) {
   }
 
   els.taskDialog.showModal();
+}
+
+function updateLinkedTaskOptions() {
+  const select = els.taskForm.elements.linked_task_ids;
+  if (!select) return;
+  const tasks = getAllTasks();
+  const taskId = state.editingTaskId;
+  const selectedProjectId = Number(els.taskForm.elements.project_id.value) || null;
+  const previousSelected = new Set(Array.from(select.selectedOptions).map((o) => String(o.value)));
+  const options = tasks
+    .filter((item) => item.id !== taskId && (selectedProjectId ? Number(item.project.id) === Number(selectedProjectId) : true))
+    .map((item) => ({ value: item.id, label: `${item.title} · ${item.project.name}` }));
+  // Preserve selections that still exist in new options
+  const validSelected = options.filter((opt) => previousSelected.has(String(opt.value))).map((o) => Number(o.value));
+  populateMultiSelect(select, options, validSelected);
 }
 
 function openProjectDialog(projectId = null) {
@@ -1609,6 +1825,7 @@ async function submitTaskForm(event) {
     recurrence_frequency: form.get("recurrence_frequency") || "",
     recurrence_until: form.get("recurrence_until") || null,
     notes: form.get("notes"),
+    visible_on_calendar: form.get("visible_on_calendar") ? true : false,
     linked_task_ids: Array.from(els.taskForm.elements.linked_task_ids.selectedOptions).map((option) =>
       Number(option.value)
     ),

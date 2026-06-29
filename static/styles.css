@@ -374,6 +374,27 @@ main {
   text-align: left;
 }
 
+.task-chip {
+  display: grid;
+  gap: 6px;
+  cursor: grab;
+}
+
+.task-chip:active {
+  cursor: grabbing;
+}
+
+.kanban-card-grip {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  opacity: 0.75;
+}
+
 .calendar-event-chip {
   border-radius: 16px;
   padding: 10px 12px;
@@ -421,14 +442,31 @@ main {
   border-radius: var(--radius);
   padding: 16px;
   min-height: 520px;
+  transition: border-color 140ms ease, transform 140ms ease, background 140ms ease;
+}
+
+.kanban-column[data-kanban-status] {
+  border-style: dashed;
 }
 
 .kanban-column-uncategorized {
   border-style: dashed;
 }
 
+.kanban-column-drag-over {
+  border-color: rgba(41, 84, 60, 0.52);
+  background: rgba(255, 255, 255, 0.94);
+  transform: translateY(-1px);
+}
+
 .kanban-column h3 {
-  margin: 0 0 14px;
+  margin: 0 0 8px;
+}
+
+.kanban-drop-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 .kanban-stack,
@@ -438,6 +476,12 @@ main {
 .subtask-list {
   display: grid;
   gap: 12px;
+}
+
+.kanban-card-dragging {
+  opacity: 0.55;
+  transform: scale(0.98) rotate(1deg);
+  box-shadow: 0 16px 34px rgba(22, 50, 36, 0.16);
 }
 
 .timeline-rail {
@@ -764,6 +808,31 @@ textarea {
   border-radius: 16px;
   border: 1px solid rgba(46, 41, 35, 0.12);
   background: rgba(255, 255, 255, 0.5);
+}
+
+.comment-thread-image {
+  cursor: zoom-in;
+}
+
+.comment-image-viewer-dialog {
+  width: min(96vw, 1100px);
+}
+
+.comment-image-viewer-card {
+  width: 100%;
+  max-width: none;
+  max-height: 92vh;
+  display: grid;
+  gap: 16px;
+}
+
+.comment-image-viewer-image {
+  width: 100%;
+  max-height: calc(92vh - 120px);
+  object-fit: contain;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(46, 41, 35, 0.12);
 }
 
 .kanban-column-editor {

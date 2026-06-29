@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     recurrence_frequency TEXT DEFAULT '',
     recurrence_until TEXT,
     notes TEXT DEFAULT '',
+    visible_on_calendar INTEGER NOT NULL DEFAULT 1,
     parent_task_id INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -232,6 +233,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     recurrence_frequency TEXT DEFAULT '',
     recurrence_until TEXT,
     notes TEXT DEFAULT '',
+    visible_on_calendar BOOLEAN NOT NULL DEFAULT TRUE,
     parent_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -1042,6 +1044,7 @@ def rebuild_sqlite_tasks_table(conn):
             recurrence_frequency TEXT DEFAULT '',
             recurrence_until TEXT,
             notes TEXT DEFAULT '',
+            visible_on_calendar INTEGER NOT NULL DEFAULT 1,
             parent_task_id INTEGER,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1054,8 +1057,8 @@ def rebuild_sqlite_tasks_table(conn):
     for task in task_rows:
         conn.execute(
             """
-            INSERT INTO tasks (id, project_id, title, description, status, task_type_id, scheduled_start, scheduled_end, recurrence_frequency, recurrence_until, notes, parent_task_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO tasks (id, project_id, title, description, status, task_type_id, scheduled_start, scheduled_end, recurrence_frequency, recurrence_until, notes, visible_on_calendar, parent_task_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 task["id"],
@@ -1069,6 +1072,7 @@ def rebuild_sqlite_tasks_table(conn):
                 task.get("recurrence_frequency", ""),
                 task.get("recurrence_until"),
                 task.get("notes", ""),
+                1 if task.get("visible_on_calendar", 1) else 0,
                 task.get("parent_task_id"),
                 task["created_at"],
                 task["updated_at"],
@@ -1143,6 +1147,7 @@ def migrate_database(conn):
         migrate_postgres_task_status_constraint(conn)
         conn.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_frequency TEXT DEFAULT ''")
         conn.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_until TEXT")
+        conn.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS visible_on_calendar BOOLEAN NOT NULL DEFAULT TRUE")
         conn.execute("ALTER TABLE task_comments ADD COLUMN IF NOT EXISTS image_name TEXT DEFAULT ''")
         conn.execute("ALTER TABLE task_comments ADD COLUMN IF NOT EXISTS image_data TEXT DEFAULT ''")
         conn.execute("ALTER TABLE task_comments ADD COLUMN IF NOT EXISTS liked_by TEXT NOT NULL DEFAULT '[]'")
@@ -1155,6 +1160,8 @@ def migrate_database(conn):
         conn.execute("ALTER TABLE tasks ADD COLUMN recurrence_frequency TEXT DEFAULT ''")
     if "recurrence_until" not in task_columns:
         conn.execute("ALTER TABLE tasks ADD COLUMN recurrence_until TEXT")
+    if "visible_on_calendar" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN visible_on_calendar INTEGER NOT NULL DEFAULT 1")
 
     comment_columns = {row["name"] for row in conn.execute("PRAGMA table_info(task_comments)").fetchall()}
     if "image_name" not in comment_columns:
@@ -1248,6 +1255,7 @@ def fetch_all_projects(conn):
         )
         task["comments"] = comments_by_task.get(row["id"], [])
         task["linked_task_ids"] = links_by_task.get(row["id"], [])
+        task["visible_on_calendar"] = bool(row_value(row, "visible_on_calendar"))
         tasks_by_project.setdefault(row["project_id"], []).append(task)
 
     documents_by_project = {}
@@ -1348,6 +1356,7 @@ def upsert_task(conn, payload, task_id=None):
             raise ValueError("Repeat-until must be after the scheduled start.")
 
     task_type_id = get_or_create_task_type(conn, payload.get("task_type"))
+    visible_on_calendar = bool(payload.get("visible_on_calendar", True))
 
     fields = (
         project_id,
@@ -1360,6 +1369,7 @@ def upsert_task(conn, payload, task_id=None):
         recurrence_frequency,
         recurrence_until,
         payload.get("notes", "").strip(),
+        visible_on_calendar,
         parent_task_id,
         now_iso(),
     )
@@ -1367,7 +1377,7 @@ def upsert_task(conn, payload, task_id=None):
     if task_id is None:
         task_id = insert_row(
             conn,
-            "INSERT INTO tasks (project_id, title, description, status, task_type_id, scheduled_start, scheduled_end, recurrence_frequency, recurrence_until, notes, parent_task_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO tasks (project_id, title, description, status, task_type_id, scheduled_start, scheduled_end, recurrence_frequency, recurrence_until, notes, visible_on_calendar, parent_task_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             fields + (now_iso(),),
         )
     else:
@@ -1375,7 +1385,7 @@ def upsert_task(conn, payload, task_id=None):
             """
             UPDATE tasks
             SET project_id = ?, title = ?, description = ?, status = ?, task_type_id = ?, scheduled_start = ?, scheduled_end = ?,
-                recurrence_frequency = ?, recurrence_until = ?, notes = ?, parent_task_id = ?, updated_at = ?
+                recurrence_frequency = ?, recurrence_until = ?, notes = ?, visible_on_calendar = ?, parent_task_id = ?, updated_at = ?
             WHERE id = ?
             """,
             fields + (task_id,),

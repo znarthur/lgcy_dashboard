@@ -160,8 +160,16 @@
         </label>
 
         <label>
+          <span>Visible on Calendar</span>
+          <input type="checkbox" name="visible_on_calendar" checked />
+        </label>
+
+        <label>
           <span>Linked Tasks</span>
-          <select name="linked_task_ids" multiple class="multi-select"></select>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select name="linked_task_ids" multiple class="multi-select" style="flex:1"></select>
+            <button type="button" id="deselectLinkedTasks" class="text-button small">Deselect All</button>
+          </div>
         </label>
 
         <section>
@@ -238,6 +246,19 @@
           <button type="submit" class="button">Save Status &amp; Notes</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="commentImageViewerDialog" class="modal comment-image-viewer-dialog">
+      <div class="modal-card comment-image-viewer-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Attachment</p>
+            <h2 id="commentImageViewerCaption">Comment Attachment</h2>
+          </div>
+          <button type="button" class="icon-button" data-close-dialog="commentImageViewerDialog">×</button>
+        </div>
+        <img id="commentImageViewerImage" class="comment-image-viewer-image" alt="Comment attachment" />
+      </div>
     </dialog>
 
     <dialog id="projectDialog" class="modal">
